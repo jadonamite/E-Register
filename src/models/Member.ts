@@ -76,6 +76,8 @@ const MemberSchema = new Schema({
     markedBy: { type: String },
     markedAt: { type: Date }
   }],
+  // Set when a first-timer is promoted to member after enough services.
+  promotedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

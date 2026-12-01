@@ -1,3 +1,4 @@
+import { promoteIfDue } from "@/lib/promotion";
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/db";
 import Member from "@/models/Member";
@@ -61,7 +62,8 @@ export async function POST(req: Request) {
       }
     );
 
-    return NextResponse.json({ success: true, memberId }, { status: 200 });
+    const promoted = await promoteIfDue(String(memberId)).catch(() => false);
+    return NextResponse.json({ success: true, memberId, promoted }, { status: 200 });
 
   } catch (error) {
     console.error("Attendance Error:", error);
