@@ -137,8 +137,15 @@ function StructureTab() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [reparenting, setReparenting] = useState<HierarchyNode | null>(null);
 
+  const [managedElsewhere, setManagedElsewhere] = useState(false);
   const load = () =>
-    fetch("/api/hierarchy").then((r) => r.json()).then(setNodes).catch(() => toast.error("Failed to load structure"));
+    fetch("/api/hierarchy")
+      .then((r) => {
+        setManagedElsewhere(r.headers.get("x-structure-source") === "cellministry");
+        return r.json();
+      })
+      .then(setNodes)
+      .catch(() => toast.error("Failed to load structure"));
 
   useEffect(() => {
     load();
@@ -282,7 +289,16 @@ function StructureTab() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-      {/* Builders — one card per tier, top to bottom */}
+      {/* Builders — one card per tier, top to bottom. Hidden while Cell Ministry owns the structure. */}
+      {managedElsewhere ? (
+        <div className="lg:col-span-2 bento-card p-6 flex flex-col gap-2 h-fit">
+          <h3 className="text-sm font-black uppercase tracking-widest text-zinc-900">Managed in Cell Ministry</h3>
+          <p className="text-sm text-zinc-500">
+            The structure is kept in Cell Ministry and shown here as it is there. Add, rename or move units in
+            Cell Ministry&apos;s Hierarchy Tree; changes appear here within a minute.
+          </p>
+        </div>
+      ) : (
       <div className="lg:col-span-2 space-y-5">
         {LEVEL_CONFIG.map((config, i) => {
           const draft = drafts[config.level];
@@ -333,6 +349,7 @@ function StructureTab() {
           );
         })}
       </div>
+      )}
 
       {/* Tree — collapsible, one level at a time */}
       <motion.div
@@ -358,6 +375,7 @@ function StructureTab() {
                 onPromote={promote}
                 onDelete={remove}
                 onReparent={(n) => setReparenting(n)}
+                readOnly={managedElsewhere}
               />
             ))}
           </AnimatePresence>
@@ -391,6 +409,7 @@ function NodeBranch({
   onDelete,
   onReparent,
   depth = 0,
+  readOnly = false,
 }: {
   node: HierarchyNode;
   byLevel: Map<HierarchyLevel, HierarchyNode[]>;
@@ -401,10 +420,12 @@ function NodeBranch({
   onDelete: (n: HierarchyNode) => void;
   onReparent: (n: HierarchyNode) => void;
   depth?: number;
+  readOnly?: boolean;
 }) {
   const idx = LEVEL_ORDER_LOCAL.indexOf(node.level);
   const childLevel = LEVEL_ORDER_LOCAL[idx + 1];
-  const children = childLevel ? (byLevel.get(childLevel) ?? []).filter((c) => c.parentId === node._id) : [];
+  // Any node under this one, whatever its level: a level the structure skips leaves a gap.
+  const children = LEVEL_ORDER_LOCAL.slice(idx + 1).flatMap((l) => (byLevel.get(l) ?? []).filter((c) => c.parentId === node._id));
   const config = LEVEL_CONFIG.find((c) => c.level === node.level)!;
   const isOpen = expanded.has(node._id);
 
@@ -426,6 +447,7 @@ function NodeBranch({
             label={node.code ? `${node.name} (${node.code})` : node.name}
             tint={config.dot}
             small={depth > 0}
+            readOnly={readOnly}
             onRename={(n) => onRename(node, n)}
             onPromote={depth > 0 ? () => onPromote(node) : undefined}
             onDelete={() => onDelete(node)}
@@ -447,6 +469,7 @@ function NodeBranch({
               onDelete={onDelete}
               onReparent={onReparent}
               depth={depth + 1}
+              readOnly={readOnly}
             />
           ))}
         </div>
@@ -505,10 +528,12 @@ function Row({
   onPromote,
   onDelete,
   onReparent,
+  readOnly = false,
 }: {
   label: string;
   tint: string;
   small?: boolean;
+  readOnly?: boolean;
   onRename: (name: string) => void;
   onPromote?: () => void;
   onDelete: () => void;
@@ -551,6 +576,8 @@ function Row({
             }}
             className={`bg-white border border-zinc-300 rounded-lg px-2 py-1 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-100 text-stone-900 font-bold tracking-tight ${small ? "text-sm" : "text-base"}`}
           />
+        ) : readOnly ? (
+          <span className={`font-black tracking-tight text-stone-900 ${small ? "text-sm" : "text-base"}`}>{label}</span>
         ) : (
           <button
             onClick={() => setEditing(true)}
@@ -571,7 +598,7 @@ function Row({
             <X size={15} weight="bold" />
           </button>
         </div>
-      ) : (
+      ) : readOnly ? null : (
         <div className="flex items-center gap-0.5">
           {onPromote && (
             <button onClick={onPromote} title="Promote up one level" className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-300 hover:text-indigo-600 hover:bg-indigo-50 transition-all">

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/db";
 import ServiceSession from "@/models/ServiceSession";
-import HierarchyNode from "@/models/HierarchyNode";
+import { teamsByCode } from "@/lib/tree";
 import { getSession } from "@/lib/auth";
 import { serviceMatchesISO } from "@/lib/service-schedule";
 
@@ -46,8 +46,7 @@ function validateWindows(mode: string, windows: any[]): string | null {
 async function resolveTeamNames(windows: any[]) {
   const codes = [...new Set(windows.map((w) => w.team).filter((t) => t !== "ALL"))];
   if (codes.length === 0) return windows.map((w) => ({ ...w, teamName: null }));
-  const teams = await HierarchyNode.find({ level: "TEAM", code: { $in: codes } }).lean();
-  const byCode = new Map(teams.map((t: any) => [t.code, t.name]));
+  const byCode = await teamsByCode(codes as string[]);
   return windows.map((w) => ({ ...w, teamName: w.team === "ALL" ? null : byCode.get(w.team) ?? null }));
 }
 

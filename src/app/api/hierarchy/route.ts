@@ -3,6 +3,7 @@ import connectDB from "@/lib/db";
 import HierarchyNode from "@/models/HierarchyNode";
 import Member from "@/models/Member";
 import { getSession } from "@/lib/auth";
+import { structureFromCellMinistry, treeNodes } from "@/lib/tree";
 
 export const dynamic = "force-dynamic";
 
@@ -35,11 +36,19 @@ const MEMBER_FIELD: Record<Level, string> = {
 };
 
 /** GET — the full structure tree (read by the admin builder and the member form). */
+// Edits are refused while Cell Ministry owns the structure; they are made there instead.
+const managedElsewhere = () =>
+  structureFromCellMinistry()
+    ? NextResponse.json({ error: "The structure is managed in Cell Ministry. Make this change there." }, { status: 409 })
+    : null;
+
 export async function GET() {
   try {
-    await connectDB();
-    const nodes = await HierarchyNode.find({}).sort({ name: 1 }).lean();
-    return NextResponse.json(nodes, { status: 200 });
+    const nodes = await treeNodes();
+    return NextResponse.json(nodes, {
+      status: 200,
+      headers: { "x-structure-source": structureFromCellMinistry() ? "cellministry" : "local" },
+    });
   } catch {
     return NextResponse.json({ error: "Failed to load structure" }, { status: 500 });
   }
@@ -47,6 +56,8 @@ export async function GET() {
 
 /** POST — exec only. Create a node at any level (parent validated). */
 export async function POST(req: Request) {
+  const elsewhere = managedElsewhere();
+  if (elsewhere) return elsewhere;
   try {
     const session = await getSession();
     if (session?.kind !== "exec") return forbidden();
@@ -99,6 +110,8 @@ export async function POST(req: Request) {
  *   { _id, code }             → set/clear a Team's stable code.
  */
 export async function PATCH(req: Request) {
+  const elsewhere = managedElsewhere();
+  if (elsewhere) return elsewhere;
   try {
     const session = await getSession();
     if (session?.kind !== "exec") return forbidden();
@@ -210,6 +223,8 @@ export async function PATCH(req: Request) {
 
 /** DELETE — exec only. Blocked if the node still has sub-nodes. */
 export async function DELETE(req: Request) {
+  const elsewhere = managedElsewhere();
+  if (elsewhere) return elsewhere;
   try {
     const session = await getSession();
     if (session?.kind !== "exec") return forbidden();
