@@ -8,6 +8,8 @@ import { servicesAttended } from "@/lib/promotion";
 
 export const dynamic = "force-dynamic";
 
+const YEAR = 366 * 86_400_000;
+
 type Doc = {
   _id: unknown;
   name: string;
@@ -23,7 +25,7 @@ type Doc = {
 
 /**
  * GET — everyone on the register, for Cell Ministry: members and first-timers with how many Sunday and
- * Wednesday services they have attended, plus the phones that have checked in at a program. Contact
+ * Wednesday services they have attended and when (last year), plus the phones that have checked in at a program. Contact
  * details beyond the phone are left out.
  */
 export async function GET(req: Request) {
@@ -51,6 +53,10 @@ export async function GET(req: Request) {
         sundays,
         wednesdays: att.length - sundays - att.filter((a) => a.serviceType !== "Sunday" && a.serviceType !== "Mid-Week").length,
         lastSeen: last ? last.toISOString() : null,
+        // Service dates in the last year, as yyyy-mm-dd with S (Sunday) or W (Wednesday).
+        dates: att
+          .filter((a) => (a.serviceType === "Sunday" || a.serviceType === "Mid-Week") && Date.now() - new Date(a.date).getTime() < YEAR)
+          .map((a) => `${new Date(a.date).toISOString().slice(0, 10)}${a.serviceType === "Sunday" ? "S" : "W"}`),
         promotedAt: m.promotedAt ? new Date(m.promotedAt).toISOString() : null,
         createdAt: m.createdAt ? new Date(m.createdAt).toISOString() : null,
       };
