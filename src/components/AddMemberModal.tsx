@@ -46,6 +46,9 @@ export const AddMemberModal = ({
   // screens); computers keep the floating card with every field at once.
   const stepped = useCompactScreen();
   const view = useVisibleViewport(isOpen && stepped);
+  // Landscape tablet with the keyboard up leaves only ~200px: the header folds
+  // into the button bar and step 1 lines up on one row.
+  const squeeze = stepped && view.height !== null && view.height < 440;
 
   // Always land on the "existing" tab, first step, when (re)opening.
   useEffect(() => {
@@ -133,25 +136,45 @@ export const AddMemberModal = ({
     }
   };
 
-  const title = isConverting ? "Convert to Member" : initialData ? "Update Info" : mode === "existing" ? "Add Member" : "First-Timer";
+  const title = isConverting ? "Convert to member" : initialData ? "Update info" : mode === "existing" ? "New member" : "New first timer";
   const subtitle = isConverting ? `Assign ${initialData.name} a cell` : initialData ? `Editing: ${initialData.name}` : "Central Registry";
 
   const tabs = !initialData && (
-    <TabsList className="bg-black/10 p-1.5 rounded-[1.5rem] backdrop-blur-xl border border-white/20 self-start sm:self-auto">
-      <TabsTrigger value="existing" className="rounded-xl px-4 sm:px-6 py-2 text-[10px] font-black data-[state=active]:bg-white data-[state=active]:text-black">EXISTING</TabsTrigger>
-      <TabsTrigger value="new" className="rounded-xl px-4 sm:px-6 py-2 text-[10px] font-black data-[state=active]:bg-white data-[state=active]:text-black">FIRST-TIMER</TabsTrigger>
+    <TabsList className="bg-white/10 p-1 h-auto rounded-full border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]">
+      <TabsTrigger value="existing" className="rounded-full px-4 sm:px-6 py-2 text-[10px] font-black text-white/75 data-[state=active]:bg-white data-[state=active]:text-black">MEMBER</TabsTrigger>
+      <TabsTrigger value="new" className="rounded-full px-4 sm:px-6 py-2 text-[10px] font-black text-white/75 data-[state=active]:bg-white data-[state=active]:text-black">FIRST-TIMER</TabsTrigger>
     </TabsList>
   );
 
   const deleteButton = onDelete && initialData?._id && (
-    <div className="mt-8 pt-6 border-t border-black/5 flex justify-center">
+    <div className="mt-8 pt-6 border-t border-white/15 flex justify-center">
       <button
         onClick={requestDelete}
         disabled={saving}
-        className="flex items-center gap-2 px-5 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest text-red-500 hover:text-white hover:bg-red-500 border border-red-200 hover:border-red-500 transition-all disabled:opacity-40"
+        className="flex items-center gap-2 px-5 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest text-rose-200 bg-rose-500/10 hover:text-white hover:bg-red-500 border border-rose-300/50 hover:border-red-500 transition-all disabled:opacity-40"
       >
         <Trash size={14} weight="bold" /> Delete from database
       </button>
+    </div>
+  );
+
+  const closeOrBack = (
+    <button
+      onClick={step === 1 ? () => setStep(0) : requestClose}
+      aria-label={step === 1 ? "Back" : "Close"}
+      className="w-10 h-10 shrink-0 rounded-full bg-white/[0.14] border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] hover:bg-white/25 flex items-center justify-center transition-all"
+    >
+      {step === 1
+        ? <ArrowLeft size={20} weight="bold" className="text-white" />
+        : <X size={20} weight="bold" className="text-white" />}
+    </button>
+  );
+
+  const stepDots = (
+    <div className="flex gap-1.5 shrink-0" aria-label={`Step ${step + 1} of 2`}>
+      {STEP_NAMES.map((s, n) => (
+        <span key={s} className={cn("h-1.5 w-6 rounded-full transition-colors", n <= step ? "bg-white" : "bg-white/25")} />
+      ))}
     </div>
   );
 
@@ -163,9 +186,19 @@ export const AddMemberModal = ({
     stepped,
     step,
     onStepChange: setStep,
-    top: tabs ? <div className="mb-5">{tabs}</div> : undefined,
+    top: tabs ? <div className="mb-5 flex justify-center">{tabs}</div> : undefined,
     bottom: deleteButton || undefined,
-    tight: view.keyboardOpen,
+    tight: view.keyboardOpen || squeeze,
+    squeeze,
+    barLead: (
+      <div className="flex items-center gap-3 shrink-0">
+        {closeOrBack}
+        {stepDots}
+        <span className="hidden lg:inline text-[10px] font-black text-white/70 uppercase tracking-[0.25em]">
+          Step {step + 1} of 2
+        </span>
+      </div>
+    ),
   };
 
   const form = (
@@ -197,72 +230,70 @@ export const AddMemberModal = ({
           // Keep whatever field the user taps visible above the keyboard.
           onFocus={(e) => revealField(e.target)}
           style={stepped && view.height ? { height: view.height, top: view.offsetTop } : undefined}
+          // The church photo sits behind the form; the form itself is liquid glass.
+          overlayClassName="form-photo"
           className={cn(
-            "p-0 bg-white/25 backdrop-blur-3xl outline-none overflow-hidden flex flex-col",
+            "p-0 gap-0 bg-transparent border-0 shadow-none outline-none flex flex-col text-white",
             stepped
-              ? "top-0 left-0 translate-x-0 translate-y-0 w-full max-w-none sm:max-w-none h-[100dvh] gap-0 rounded-none border-0 shadow-none"
-              : "w-[calc(100%-1.5rem)] sm:max-w-[850px] max-h-[92dvh] rounded-[2rem] sm:rounded-[3rem] border border-white/50 shadow-[0_40px_100px_rgba(0,0,0,0.25)]"
+              ? "top-0 left-0 translate-x-0 translate-y-0 w-full max-w-none sm:max-w-none h-[100dvh] rounded-none"
+              : "w-[calc(100%-1.5rem)] sm:max-w-[850px] max-h-[92dvh]"
           )}
         >
           <VisuallyHidden.Root>
             <DialogTitle>
-              {initialData ? "Edit Member" : mode === "existing" ? "Add Member" : "First-Timer Registration"}
+              {initialData ? "Edit member" : mode === "existing" ? "New member" : "New first timer"}
             </DialogTitle>
           </VisuallyHidden.Root>
 
           {stepped ? (
-            <>
-              {/* Slim top bar: close (or back on step 2), title, and where you are */}
-              <div className={cn(
-                "shrink-0 flex items-center gap-3 px-4 sm:px-6",
-                view.keyboardOpen ? "py-2" : "pt-[max(1rem,env(safe-area-inset-top))] pb-3"
-              )}>
-                <button
-                  onClick={step === 1 ? () => setStep(0) : requestClose}
-                  aria-label={step === 1 ? "Back" : "Close"}
-                  className="w-10 h-10 shrink-0 rounded-full bg-black/5 hover:bg-black/10 flex items-center justify-center transition-all"
-                >
-                  {step === 1
-                    ? <ArrowLeft size={20} weight="bold" className="text-zinc-900" />
-                    : <X size={20} weight="bold" className="text-zinc-900" />}
-                </button>
-                <div className="flex-1 min-w-0">
+            <div className={cn(
+              "liquid-glass flex-1 min-h-0 flex flex-col overflow-hidden",
+              view.keyboardOpen || squeeze
+                ? "rounded-none border-x-0 border-t-0"
+                : "m-3 sm:m-5 mt-[max(0.75rem,env(safe-area-inset-top))] rounded-[2rem] sm:rounded-[2.5rem]"
+            )}>
+              {/* Close (or back on step 2), where you are, and a big heading.
+                  With very little height this all folds into the button bar. */}
+              {!squeeze && (
+                <div className={cn("shrink-0 px-4 sm:px-6", view.keyboardOpen ? "py-2" : "pt-4 pb-3")}>
+                  <div className="flex items-center gap-3">
+                    {closeOrBack}
+                    <p className="flex-1 min-w-0 text-[10px] font-black text-white/75 uppercase tracking-[0.3em] truncate">
+                      Step {step + 1} of 2 · {STEP_NAMES[step]}
+                      {view.keyboardOpen ? ` · ${title}` : ""}
+                    </p>
+                    {stepDots}
+                  </div>
                   {!view.keyboardOpen && (
-                    <h2 className="text-xl sm:text-2xl font-black tracking-tighter text-zinc-950 truncate">{title}</h2>
+                    <header className="text-center pt-3 pb-2">
+                      <h2 className="text-4xl sm:text-5xl font-black tracking-tighter text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.35)] truncate">{title}</h2>
+                      <p className="text-[10px] font-black text-white/70 uppercase tracking-[0.4em] mt-2 truncate">{subtitle}</p>
+                    </header>
                   )}
-                  <p className="text-[10px] font-black text-zinc-700 uppercase tracking-[0.3em] truncate">
-                    Step {step + 1} of 2 · {STEP_NAMES[step]}
-                    {view.keyboardOpen ? ` · ${title}` : ""}
-                  </p>
                 </div>
-                <div className="flex gap-1.5 shrink-0" aria-label={`Step ${step + 1} of 2`}>
-                  {STEP_NAMES.map((s, n) => (
-                    <span key={s} className={cn("h-1.5 w-6 rounded-full transition-colors", n <= step ? "bg-zinc-950" : "bg-black/15")} />
-                  ))}
-                </div>
-              </div>
+              )}
 
               <Tabs value={mode} onValueChange={changeMode} className="flex-1 min-h-0 gap-0">
                 {form}
               </Tabs>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="liquid-glass relative min-h-0 max-h-[92dvh] flex flex-col overflow-hidden rounded-[2rem] sm:rounded-[3rem]">
               <button
                 onClick={requestClose}
                 aria-label="Close"
-                className="absolute top-5 right-5 sm:top-8 sm:right-8 w-10 h-10 rounded-full bg-black/5 hover:bg-black/10 flex items-center justify-center transition-all z-[60]"
+                className="absolute top-5 right-5 sm:top-8 sm:right-8 w-10 h-10 rounded-full bg-white/[0.14] border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] hover:bg-white/25 flex items-center justify-center transition-all z-[60]"
               >
-                <X size={20} weight="bold" className="text-zinc-900" />
+                <X size={20} weight="bold" className="text-white" />
               </button>
 
               {/* Scrollable body so the submit button is always reachable on short viewports */}
               <div data-scroll-body className="overflow-y-auto overscroll-contain p-6 sm:p-10 md:p-12">
                 <Tabs value={mode} onValueChange={changeMode} className="w-full">
-                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8 sm:mb-10 pr-12">
-                    <header>
-                      <h2 className="text-2xl sm:text-4xl font-black tracking-tighter text-zinc-950">{title}</h2>
-                      <p className="text-[10px] font-black text-zinc-700 uppercase tracking-[0.4em] mt-1">{subtitle}</p>
+                  <div className="flex flex-col items-center gap-5 mb-8 sm:mb-10 px-12">
+                    <header className="text-center">
+                      <h2 className="text-4xl sm:text-6xl font-black tracking-tighter text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.35)]">{title}</h2>
+                      <p className="text-[10px] font-black text-white/70 uppercase tracking-[0.4em] mt-2">{subtitle}</p>
                     </header>
                     {tabs}
                   </div>
@@ -270,7 +301,7 @@ export const AddMemberModal = ({
                 </Tabs>
                 {deleteButton}
               </div>
-            </>
+            </div>
           )}
         </DialogContent>
       </Dialog>
