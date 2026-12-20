@@ -29,27 +29,26 @@ export async function POST(req: Request) {
       );
     }
 
-    // 1. Find the member first to check for duplicates
-    const member = await Member.findById(memberId);
-    if (!member) {
-      return NextResponse.json({ error: "Member not found" }, { status: 404 });
-    }
-
+    // One atomic write: push the record only when this member has no mark for
+    // the same service on the same calendar day. The filter does the duplicate
+    // check inside the database, so the member's attendance history is never
+    // loaded and two markers tapping at once can't both add a record. The day
+    // bounds match DELETE below and the old "same toDateString" check.
     const targetDate = new Date(date);
-    const targetDateStr = targetDate.toDateString();
-    
-    const alreadyPresent = member.attendance.some((record: any) => {
-      const recordDate = new Date(record.date).toDateString();
-      return recordDate === targetDateStr && record.serviceType === serviceType;
-    });
+    const startOfDay = new Date(targetDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(targetDate);
+    endOfDay.setHours(23, 59, 59, 999);
 
-    if (alreadyPresent) {
-      return NextResponse.json({ message: "Already marked present" }, { status: 200 });
-    }
-
-    // 2. Use updateOne with $push to avoid full document validation errors
-    await Member.updateOne(
-      { _id: memberId },
+    const result = await Member.updateOne(
+      {
+        _id: memberId,
+        attendance: {
+          $not: {
+            $elemMatch: { serviceType, date: { $gte: startOfDay, $lte: endOfDay } },
+          },
+        },
+      },
       {
         $push: {
           attendance: {
@@ -61,6 +60,14 @@ export async function POST(req: Request) {
         }
       }
     );
+
+    if (result.matchedCount === 0) {
+      // Nothing matched: either the member is gone, or they're already marked.
+      if (!(await Member.exists({ _id: memberId }))) {
+        return NextResponse.json({ error: "Member not found" }, { status: 404 });
+      }
+      return NextResponse.json({ message: "Already marked present" }, { status: 200 });
+    }
 
     const promoted = await promoteIfDue(String(memberId)).catch(() => false);
     return NextResponse.json({ success: true, memberId, promoted }, { status: 200 });
@@ -85,9 +92,10 @@ export async function DELETE(req: Request) {
     const endOfDay = new Date(targetDate);
     endOfDay.setHours(23, 59, 59, 999);
 
-    // Use $pull for an atomic, reliable deletion
-    const result = await Member.findByIdAndUpdate(
-      memberId,
+    // Use $pull for an atomic, reliable deletion. updateOne (not
+    // findByIdAndUpdate) so the full attendance history isn't sent back.
+    const result = await Member.updateOne(
+      { _id: memberId },
       {
         $pull: {
           attendance: {
@@ -95,11 +103,10 @@ export async function DELETE(req: Request) {
             date: { $gte: startOfDay, $lte: endOfDay }
           }
         }
-      },
-      { new: true }
+      }
     );
 
-    if (!result) {
+    if (result.matchedCount === 0) {
       return NextResponse.json({ error: "Member not found" }, { status: 404 });
     }
 

@@ -95,10 +95,22 @@ async function sendItem(item: OutboxItem): Promise<Response> {
   });
 }
 
+/** What happened to one queued write once the server answered. */
+export interface DrainedItem {
+  item: OutboxItem;
+  /** The server accepted it (2xx). False means it was rejected and dropped. */
+  ok: boolean;
+  /** The mark pushed a first-timer over the line and they became a member. */
+  promoted: boolean;
+}
+
 export interface DrainResult {
   synced: number;
   remaining: number;
   authExpired: boolean;
+  /** Every item that left the queue, in the order it was sent. Lets the caller
+   *  patch just those members instead of reloading the whole register. */
+  drained: DrainedItem[];
 }
 
 /**
@@ -109,6 +121,7 @@ export interface DrainResult {
 export async function drainOutbox(onProgress?: (remaining: number) => void): Promise<DrainResult> {
   const items = (await allOutbox()).sort((a, b) => a.createdAt - b.createdAt);
   let synced = 0;
+  const drained: DrainedItem[] = [];
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
@@ -117,27 +130,30 @@ export async function drainOutbox(onProgress?: (remaining: number) => void): Pro
       res = await sendItem(item);
     } catch {
       // offline again mid-drain — keep this and the rest
-      return { synced, remaining: items.length - synced, authExpired: false };
+      return { synced, remaining: items.length - synced, authExpired: false, drained };
     }
 
     if (res.status === 401 || res.status === 403) {
-      return { synced, remaining: items.length - synced, authExpired: true };
+      return { synced, remaining: items.length - synced, authExpired: true, drained };
     }
 
     if (res.ok) {
+      const body = await res.json().catch(() => null);
       await deleteOutbox(item.id);
       synced++;
+      drained.push({ item, ok: true, promoted: !!body?.promoted });
       onProgress?.(items.length - synced);
     } else {
       // 4xx/5xx that isn't auth — drop it so a permanently-bad item can't wedge
       // the queue (e.g. a since-deleted member). Idempotent API makes this safe.
       await deleteOutbox(item.id);
       synced++;
+      drained.push({ item, ok: false, promoted: false });
       onProgress?.(items.length - synced);
     }
   }
 
-  return { synced, remaining: 0, authExpired: false };
+  return { synced, remaining: 0, authExpired: false, drained };
 }
 
 export async function pendingCount(): Promise<number> {
