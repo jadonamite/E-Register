@@ -37,6 +37,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#FDFBFC",
+  // Chrome on Android: shrink the page when the on-screen keyboard opens, so
+  // forms and their buttons sit above it instead of being covered by it.
+  interactiveWidget: "resizes-content",
 };
 export default function RootLayout({
   children,
